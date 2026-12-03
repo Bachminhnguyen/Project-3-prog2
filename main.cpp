@@ -104,7 +104,59 @@ bool welcomeWindow(int cols, int rows, string &playerName) {
  
     return startGame;
 }
+
+void drawDigit(sf::RenderWindow &window, sf::Texture &digitsTexture, int digit, float x, float y) {
+    sf::Sprite sprite(digitsTexture);
+    sprite.setTextureRect(sf::IntRect(sf::Vector2i(digit * 21, 0), sf::Vector2i(21, 32)));
+    sprite.setPosition(sf::Vector2f(x, y));
+    window.draw(sprite);
+}
+
+bool buttonClicked(float buttonX, float buttonY, int mouseX, int mouseY) {
+    return mouseX >= buttonX && mouseX < buttonX + 64 &&
+           mouseY >= buttonY && mouseY < buttonY + 64;
+}
+
+
+
+void revealTile(vector<vector<Tile>> &board, int row, int col, int rows, int cols) {
+
+    if (row < 0 || row >= rows || col < 0 || col >= cols) {
+        return;
+    }
+
+    if (board[row][col].isRevealed || board[row][col].isFlagged) {
+        return;
+    }
+
+    board[row][col].isRevealed = true;
+
+    if (!board[row][col].isMine && board[row][col].adjacentMines == 0) {
+        for (int r = row -1; r <= row + 1; r++) {
+            for (int c = col -1; c <= col + 1; c++) {
+                revealTile(board, r, c, rows, cols);
+            }
+
+        }
+    }
+
+
+
+
+
+}
+
 void newBoard(vector<vector<Tile>> &board, int rows, int cols, int mines) {
+
+    for (int r = 0; r < rows; r++) {
+        for (int c = 0; c < cols; c++) {
+            board[r][c].isFlagged = false;
+            board[r][c].isMine = false;
+            board[r][c].isRevealed = false;
+            board[r][c].adjacentMines = 0;
+        }
+    }
+
     int placed = 0;
     while (placed < mines) {
         int r = rand() % rows;
@@ -171,8 +223,42 @@ void gameWindow(int cols, int rows, int mines) {
         }
     }
 
+    sf::Texture faceHappyTexture;
+    sf::Texture debugTexture;
+    sf::Texture pauseTexture;
+    sf::Texture leaderboardTexture;
+    sf::Texture digitsTexture;
+    if (!faceHappyTexture.loadFromFile("files/images/face_happy.png")) {
+        cout << "Could not load face_happy.png" << endl;
+    }
+    if (!debugTexture.loadFromFile("files/images/debug.png")) {
+        cout << "Could not load debug.png" << endl;
+    }
+    if (!pauseTexture.loadFromFile("files/images/pause.png")) {
+        cout << "Could not load pause.png" << endl;
+    }
+    if (!leaderboardTexture.loadFromFile("files/images/leaderboard.png")) {
+        cout << "Could not load leaderboard.png" << endl;
+    }
+    if (!digitsTexture.loadFromFile("files/images/digits.png")) {
+        cout << "Could not load digits.png" << endl;
+    }
+
+
+    float buttonY = 32 * (rows + 0.5f);
+    float faceX = (cols / 2.0f) * 32 - 32;
+    float debugX = cols * 32 - 304;
+    float pauseX = cols * 32 - 240;
+    float leaderboardX = cols * 32 - 176;
+    float counterY = 32 * (rows + 0.5f) + 16;
+
+
+
     vector<vector<Tile>> board(rows, vector<Tile>(cols));
     newBoard(board, rows, cols, mines);
+
+    int flagsPlaced = 0;
+    bool debugMode = false;
 
     while (window.isOpen()) {
         while (const std::optional event = window.pollEvent()) {
@@ -191,15 +277,26 @@ void gameWindow(int cols, int rows, int mines) {
                     int row = mouseY / 32;
 
                     if (button == sf::Mouse::Button::Left) {
-                        if (!board[row][col].isFlagged) {
-                            board[row][col].isRevealed = true;
-                        }
+                        revealTile(board, row, col, rows, cols);
                     }
 
                     if (button == sf::Mouse::Button::Right) {
                         if (!board[row][col].isRevealed) {
-                            board[row][col].isFlagged = !board[row][col].isFlagged;
+                            if (board[row][col].isFlagged) {
+                                board[row][col].isFlagged = false;
+                                flagsPlaced--;
+                            }
+                            else {
+                                board[row][col].isFlagged = true;
+                                flagsPlaced++;
+                            }
                         }
+                    }
+                }
+
+                else if (button == sf::Mouse::Button::Left) {
+                    if (buttonClicked(debugX, buttonY, mouseX, mouseY)) {
+                        debugMode = !debugMode;   // turn mine view on/off
                     }
                 }
             }
@@ -226,9 +323,26 @@ void gameWindow(int cols, int rows, int mines) {
                     if (board[r][c].isFlagged) {
                         drawImage(window, flagTexture, x, y);
                     }
+                    if (debugMode && board[r][c].isMine) {
+                        drawImage(window, mineTexture, x, y);
+                    }
                 }
             }
         }
+
+        drawImage(window, faceHappyTexture, faceX, buttonY);
+        drawImage(window, debugTexture, debugX, buttonY);
+        drawImage(window, pauseTexture, pauseX, buttonY);
+        drawImage(window, leaderboardTexture, leaderboardX, buttonY);
+
+        int counter = mines - flagsPlaced;
+        if (counter < 0) {
+            drawDigit(window, digitsTexture, 10, 12, counterY);
+            counter = -counter;
+        }
+        drawDigit(window, digitsTexture, counter / 100 % 10, 33, counterY);
+        drawDigit(window, digitsTexture, counter / 10 % 10, 54, counterY);
+        drawDigit(window, digitsTexture, counter % 10, 75, counterY);
 
         window.display();
     }
